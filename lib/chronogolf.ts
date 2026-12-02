@@ -236,10 +236,16 @@ export async function searchChronogolf(input: {
     }
   });
 
+  const blocked = notes.filter((note) => note.includes("403")).length;
+  const note =
+    notes.length > 0 && blocked === notes.length
+      ? "Chronogolf refused tee sheet reads from this server"
+      : notes.slice(0, 3).join("; ");
+
   return {
     name: "Chronogolf",
     clubsSearched: chosen.length,
-    note: notes.slice(0, 3).join("; "),
+    note,
     offers: grouped.flat(),
   };
 }
