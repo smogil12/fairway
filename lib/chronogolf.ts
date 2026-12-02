@@ -2,7 +2,8 @@ import { milesBetween, type Place } from "@/lib/geo";
 import type { Offer, TimeWindow } from "@/lib/types";
 
 const BASE = "https://www.chronogolf.com";
-const USER_AGENT = "Fairway/1.0 (tee time search)";
+const USER_AGENT =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const NEARBY_MILES = 45;
 const MAX_CLUBS = 6;
 const MAX_TIMES_PER_CLUB = 8;
@@ -62,12 +63,14 @@ async function getJson<T>(url: string): Promise<T> {
     headers: {
       Accept: "application/json",
       "User-Agent": USER_AGENT,
+      Referer: "https://www.chronogolf.com/",
     },
     signal: AbortSignal.timeout(12_000),
     cache: "no-store",
   });
   if (!response.ok) {
-    throw new Error(`Chronogolf returned ${response.status}`);
+    const path = new URL(url).pathname;
+    throw new Error(`Chronogolf returned ${response.status} for ${path}`);
   }
   return (await response.json()) as T;
 }
