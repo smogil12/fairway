@@ -1,7 +1,8 @@
 import { connection } from "next/server";
 import { searchChronogolf } from "@/lib/chronogolf";
+import { searchQuick18 } from "@/lib/quick18";
 import type { Place } from "@/lib/geo";
-import type { SearchResponse, TimeWindow } from "@/lib/types";
+import type { Offer, SearchResponse, TimeWindow } from "@/lib/types";
 
 const WINDOWS = new Set<TimeWindow>(["any", "morning", "afternoon", "twilight"]);
 
@@ -36,31 +37,70 @@ export async function GET(request: Request) {
 
   const searchQuery = query || place?.label || "nearby";
   const providers: SearchResponse["providers"] = [];
-  let offers: SearchResponse["offers"] = [];
-
-  try {
-    const result = await searchChronogolf({
+  const [chronogolf, quick18] = await Promise.all([
+    searchChronogolf({
       query: searchQuery,
       date,
       window,
       place,
-    });
-    offers = result.offers;
+    }).then(
+      (result) => ({ ok: true as const, result }),
+      (error: unknown) => ({ ok: false as const, error }),
+    ),
+    searchQuick18({
+      query: searchQuery,
+      date,
+      window,
+      players,
+      place,
+    }).then(
+      (result) => ({ ok: true as const, result }),
+      (error: unknown) => ({ ok: false as const, error }),
+    ),
+  ]);
+
+  let offers: Offer[] = [];
+  if (chronogolf.ok) {
+    offers = chronogolf.result.offers;
     providers.push({
-      name: result.name,
+      name: chronogolf.result.name,
       status: "ok",
       message:
-        result.offers.length === 0 && result.note
-          ? result.note
-          : result.clubsSearched === 0
+        chronogolf.result.offers.length === 0 && chronogolf.result.note
+          ? chronogolf.result.note
+          : chronogolf.result.clubsSearched === 0
             ? "No courses matched this search."
-            : `${result.clubsSearched} courses checked`,
+            : `${chronogolf.result.clubsSearched} courses checked`,
     });
-  } catch (error) {
+  } else {
     providers.push({
       name: "Chronogolf",
       status: "error",
-      message: error instanceof Error ? error.message : "Tee sheet unavailable",
+      message:
+        chronogolf.error instanceof Error
+          ? chronogolf.error.message
+          : "Tee sheet unavailable",
+    });
+  }
+
+  if (quick18.ok && quick18.result.coursesSearched > 0) {
+    offers = mergeOffers(offers, quick18.result.offers);
+    providers.push({
+      name: quick18.result.name,
+      status: "ok",
+      message:
+        quick18.result.offers.length === 0 && quick18.result.note
+          ? quick18.result.note
+          : `${quick18.result.coursesSearched} public courses checked`,
+    });
+  } else if (!quick18.ok) {
+    providers.push({
+      name: "Quick18",
+      status: "error",
+      message:
+        quick18.error instanceof Error
+          ? quick18.error.message
+          : "Tee sheet unavailable",
     });
   }
 
@@ -77,6 +117,16 @@ export async function GET(request: Request) {
   };
 
   return Response.json(body);
+}
+
+function mergeOffers(current: Offer[], incoming: Offer[]) {
+  const bySlot = new Map<string, Offer>();
+  for (const offer of [...current, ...incoming]) {
+    const key = `${offer.course.trim().toLowerCase()}|${offer.startTime}`;
+    const existing = bySlot.get(key);
+    if (!existing || offer.price < existing.price) bySlot.set(key, offer);
+  }
+  return [...bySlot.values()];
 }
 
 const GEO_HEADERS = {

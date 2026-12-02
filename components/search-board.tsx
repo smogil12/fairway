@@ -143,7 +143,7 @@ export function SearchBoard() {
               Tee times, side by side
             </span>
           </div>
-          <p className="text-xs text-[var(--muted)]">Live sheets from Chronogolf</p>
+          <p className="text-xs text-[var(--muted)]">Live public tee sheets</p>
         </div>
       </header>
 
@@ -327,10 +327,7 @@ export function SearchBoard() {
                       ? `${provider.name}: ${provider.message}`
                       : `${provider.name} unavailable`,
                   )
-                  .join(" · ")}
-                . Booking opens on the course&apos;s Chronogolf page. GolfNow and
-                other tee sheets can be added beside these results when their
-                partner access is connected.
+                  .join(" · ")}. View opens the course&apos;s tee sheet.
               </p>
             </>
           ) : null}
