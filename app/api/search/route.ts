@@ -1,7 +1,9 @@
 import { connection } from "next/server";
 import { searchChronogolf } from "@/lib/chronogolf";
+import { searchClubCaddie } from "@/lib/clubcaddie";
 import { searchGolfNow } from "@/lib/golfnow";
 import { searchQuick18 } from "@/lib/quick18";
+import { searchTeeOff } from "@/lib/teeoff";
 import type { Place } from "@/lib/geo";
 import type { Offer, SearchResponse, TimeWindow } from "@/lib/types";
 
@@ -38,7 +40,7 @@ export async function GET(request: Request) {
 
   const searchQuery = query || place?.label || "nearby";
   const providers: SearchResponse["providers"] = [];
-  const [chronogolf, quick18, golfnow] = await Promise.all([
+  const [chronogolf, quick18, golfnow, teeoff, clubcaddie] = await Promise.all([
     searchChronogolf({
       query: searchQuery,
       date,
@@ -59,6 +61,26 @@ export async function GET(request: Request) {
       (error: unknown) => ({ ok: false as const, error }),
     ),
     searchGolfNow({
+      query: searchQuery,
+      date,
+      window,
+      players,
+      place,
+    }).then(
+      (result) => ({ ok: true as const, result }),
+      (error: unknown) => ({ ok: false as const, error }),
+    ),
+    searchTeeOff({
+      query: searchQuery,
+      date,
+      window,
+      players,
+      place,
+    }).then(
+      (result) => ({ ok: true as const, result }),
+      (error: unknown) => ({ ok: false as const, error }),
+    ),
+    searchClubCaddie({
       query: searchQuery,
       date,
       window,
@@ -133,6 +155,43 @@ export async function GET(request: Request) {
         golfnow.error instanceof Error
           ? golfnow.error.message
           : "Tee sheet unavailable",
+    });
+  }
+
+  if (teeoff.ok && teeoff.result.coursesSearched > 0) {
+    offers = mergeOffers(offers, teeoff.result.offers);
+    providers.push({
+      name: teeoff.result.name,
+      status: "ok",
+      message:
+        teeoff.result.offers.length === 0 && teeoff.result.note
+          ? teeoff.result.note
+          : `${teeoff.result.coursesSearched} courses checked`,
+    });
+  } else if (!teeoff.ok) {
+    providers.push({
+      name: "TeeOff",
+      status: "error",
+      message: teeoff.error instanceof Error ? teeoff.error.message : "Tee sheet unavailable",
+    });
+  }
+
+  if (clubcaddie.ok && clubcaddie.result.coursesSearched > 0) {
+    offers = mergeOffers(offers, clubcaddie.result.offers);
+    providers.push({
+      name: clubcaddie.result.name,
+      status: "ok",
+      message:
+        clubcaddie.result.offers.length === 0 && clubcaddie.result.note
+          ? clubcaddie.result.note
+          : `${clubcaddie.result.coursesSearched} courses checked`,
+    });
+  } else if (!clubcaddie.ok) {
+    providers.push({
+      name: "Club Caddie",
+      status: "error",
+      message:
+        clubcaddie.error instanceof Error ? clubcaddie.error.message : "Tee sheet unavailable",
     });
   }
 
