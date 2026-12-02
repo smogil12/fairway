@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { searchChronogolf } from "@/lib/chronogolf";
+import { searchGolfNow } from "@/lib/golfnow";
 import { searchQuick18 } from "@/lib/quick18";
 import type { Place } from "@/lib/geo";
 import type { Offer, SearchResponse, TimeWindow } from "@/lib/types";
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
 
   const searchQuery = query || place?.label || "nearby";
   const providers: SearchResponse["providers"] = [];
-  const [chronogolf, quick18] = await Promise.all([
+  const [chronogolf, quick18, golfnow] = await Promise.all([
     searchChronogolf({
       query: searchQuery,
       date,
@@ -48,6 +49,16 @@ export async function GET(request: Request) {
       (error: unknown) => ({ ok: false as const, error }),
     ),
     searchQuick18({
+      query: searchQuery,
+      date,
+      window,
+      players,
+      place,
+    }).then(
+      (result) => ({ ok: true as const, result }),
+      (error: unknown) => ({ ok: false as const, error }),
+    ),
+    searchGolfNow({
       query: searchQuery,
       date,
       window,
@@ -100,6 +111,27 @@ export async function GET(request: Request) {
       message:
         quick18.error instanceof Error
           ? quick18.error.message
+          : "Tee sheet unavailable",
+    });
+  }
+
+  if (golfnow.ok && golfnow.result.coursesSearched > 0) {
+    offers = mergeOffers(offers, golfnow.result.offers);
+    providers.push({
+      name: golfnow.result.name,
+      status: "ok",
+      message:
+        golfnow.result.offers.length === 0 && golfnow.result.note
+          ? golfnow.result.note
+          : `${golfnow.result.coursesSearched} courses checked`,
+    });
+  } else if (!golfnow.ok) {
+    providers.push({
+      name: "GolfNow",
+      status: "error",
+      message:
+        golfnow.error instanceof Error
+          ? golfnow.error.message
           : "Tee sheet unavailable",
     });
   }

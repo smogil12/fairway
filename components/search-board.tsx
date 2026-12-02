@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Offer, SearchResponse, SortKey, TimeWindow } from "@/lib/types";
 
-const EXAMPLES = ["Miami", "Scottsdale", "San Diego", "Phoenix"];
+const EXAMPLES = ["Boca Raton", "Miami", "Scottsdale", "Phoenix"];
 
 function isoDate(offsetDays: number) {
   const date = new Date();
