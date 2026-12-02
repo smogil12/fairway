@@ -50,9 +50,11 @@ export async function GET(request: Request) {
       name: result.name,
       status: "ok",
       message:
-        result.clubsSearched === 0
-          ? "No courses matched this search."
-          : `${result.clubsSearched} courses checked`,
+        result.offers.length === 0 && result.note
+          ? result.note
+          : result.clubsSearched === 0
+            ? "No courses matched this search."
+            : `${result.clubsSearched} courses checked`,
     });
   } catch (error) {
     providers.push({

@@ -54,6 +54,7 @@ export type ProviderResult = {
   name: "Chronogolf";
   offers: Offer[];
   clubsSearched: number;
+  note?: string;
 };
 
 async function getJson<T>(url: string): Promise<T> {
@@ -63,7 +64,7 @@ async function getJson<T>(url: string): Promise<T> {
       "User-Agent": USER_AGENT,
     },
     signal: AbortSignal.timeout(12_000),
-    next: { revalidate: 120 },
+    cache: "no-store",
   });
   if (!response.ok) {
     throw new Error(`Chronogolf returned ${response.status}`);
@@ -154,7 +155,7 @@ async function offersForClub(
   distanceMiles: number | null,
 ) {
   const affiliationId = await affiliationFor(club);
-  if (!affiliationId) return [];
+  if (!affiliationId) throw new Error("no public player type");
 
   const [courses, teeTimes] = await Promise.all([
     getJson<Course[]>(`${BASE}/marketplace/clubs/${club.id}/courses?per_page=20`),
@@ -213,15 +214,21 @@ export async function searchChronogolf(input: {
   const clubs = await getJson<ClubSummary[]>(url.toString());
   const chosen = chooseClubs(clubs, input.place, input.query);
 
+  const notes: string[] = [];
   const grouped = await mapPool(chosen, 3, async (entry) => {
     try {
-      return await offersForClub(
+      const offers = await offersForClub(
         entry.club,
         input.date,
         input.window,
         entry.distanceMiles,
       );
-    } catch {
+      if (offers.length === 0) notes.push(`${entry.club.name.trim()}: no open times`);
+      return offers;
+    } catch (error) {
+      notes.push(
+        `${entry.club.name.trim()}: ${error instanceof Error ? error.message : "tee sheet failed"}`,
+      );
       return [];
     }
   });
@@ -229,6 +236,7 @@ export async function searchChronogolf(input: {
   return {
     name: "Chronogolf",
     clubsSearched: chosen.length,
+    note: notes.slice(0, 3).join("; "),
     offers: grouped.flat(),
   };
 }
