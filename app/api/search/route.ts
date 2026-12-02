@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { searchChronogolf } from "@/lib/chronogolf";
 import { searchClubCaddie } from "@/lib/clubcaddie";
+import { searchForeUp } from "@/lib/foreup";
 import { searchGolfNow } from "@/lib/golfnow";
 import { searchQuick18 } from "@/lib/quick18";
 import { searchTeeOff } from "@/lib/teeoff";
@@ -40,7 +41,7 @@ export async function GET(request: Request) {
 
   const searchQuery = query || place?.label || "nearby";
   const providers: SearchResponse["providers"] = [];
-  const [chronogolf, quick18, golfnow, teeoff, clubcaddie] = await Promise.all([
+  const [chronogolf, quick18, golfnow, teeoff, clubcaddie, foreup] = await Promise.all([
     searchChronogolf({
       query: searchQuery,
       date,
@@ -81,6 +82,16 @@ export async function GET(request: Request) {
       (error: unknown) => ({ ok: false as const, error }),
     ),
     searchClubCaddie({
+      query: searchQuery,
+      date,
+      window,
+      players,
+      place,
+    }).then(
+      (result) => ({ ok: true as const, result }),
+      (error: unknown) => ({ ok: false as const, error }),
+    ),
+    searchForeUp({
       query: searchQuery,
       date,
       window,
@@ -192,6 +203,24 @@ export async function GET(request: Request) {
       status: "error",
       message:
         clubcaddie.error instanceof Error ? clubcaddie.error.message : "Tee sheet unavailable",
+    });
+  }
+
+  if (foreup.ok && foreup.result.coursesSearched > 0) {
+    offers = mergeOffers(offers, foreup.result.offers);
+    providers.push({
+      name: foreup.result.name,
+      status: "ok",
+      message:
+        foreup.result.offers.length === 0 && foreup.result.note
+          ? foreup.result.note
+          : `${foreup.result.coursesSearched} courses checked`,
+    });
+  } else if (!foreup.ok) {
+    providers.push({
+      name: "ForeUp",
+      status: "error",
+      message: foreup.error instanceof Error ? foreup.error.message : "Tee sheet unavailable",
     });
   }
 
